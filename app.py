@@ -275,18 +275,173 @@ st_autorefresh(interval=5 * 60 * 1000, limit=None, key="poll")
 st.markdown(
     """
     <style>
-    .big-yes  { font-size: 12rem; font-weight: 900; color: #28a745; line-height:1; text-align:center; }
-    .big-no   { font-size: 12rem; font-weight: 900; color: #dc3545; line-height:1; text-align:center; }
-    .hr-count { font-size: 3rem;  font-weight: 700; color: #28a745; text-align:center; }
-    .subtitle { font-size: 1.4rem; text-align:center; color: #888; margin-bottom: 2rem; }
+    /* ── Base / background ── */
+    .stApp {
+        background-color: #0a1a0a;
+        background-image:
+            radial-gradient(ellipse at 50% 0%, #0d2b0d 0%, #0a1a0a 60%);
+    }
+
+    /* ── Title block ── */
+    .title-block {
+        text-align: center;
+        padding: 1.6rem 0 0.4rem 0;
+    }
+    .title-eyebrow {
+        font-size: 0.85rem;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: #C8102E;
+        font-weight: 700;
+        margin-bottom: 0.3rem;
+    }
+    .title-main {
+        font-size: 2.6rem;
+        font-weight: 900;
+        color: #f0ece0;
+        letter-spacing: 0.02em;
+        line-height: 1.15;
+        text-shadow: 0 2px 8px rgba(0,0,0,0.7);
+    }
+    .title-main span {
+        color: #C8102E;
+    }
+    .title-sub {
+        font-size: 1.05rem;
+        color: #8aab8a;
+        margin-top: 0.5rem;
+        letter-spacing: 0.04em;
+    }
+
+    /* ── Scoreboard answer panel ── */
+    .scoreboard-wrap {
+        display: flex;
+        justify-content: center;
+        margin: 1.8rem auto 1.2rem auto;
+        max-width: 480px;
+    }
+    .scoreboard {
+        background: #050f05;
+        border: 3px solid #C8102E;
+        border-radius: 12px;
+        padding: 1.6rem 3rem;
+        text-align: center;
+        box-shadow:
+            0 0 0 1px #002D72,
+            0 0 28px rgba(200,16,46,0.25),
+            inset 0 0 40px rgba(0,0,0,0.6);
+        width: 100%;
+    }
+    .scoreboard-label {
+        font-size: 0.72rem;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: #8aab8a;
+        margin-bottom: 0.5rem;
+        font-weight: 600;
+    }
+    .scoreboard-yes {
+        font-size: 9rem;
+        font-weight: 900;
+        color: #39ff14;
+        line-height: 1;
+        text-shadow:
+            0 0 18px rgba(57,255,20,0.7),
+            0 0 40px rgba(57,255,20,0.35);
+        letter-spacing: -0.02em;
+    }
+    .scoreboard-no {
+        font-size: 9rem;
+        font-weight: 900;
+        color: #C8102E;
+        line-height: 1;
+        text-shadow:
+            0 0 18px rgba(200,16,46,0.8),
+            0 0 40px rgba(200,16,46,0.4);
+        letter-spacing: -0.02em;
+    }
+    .scoreboard-hr-count {
+        font-size: 1.35rem;
+        font-weight: 700;
+        color: #f0ece0;
+        margin-top: 0.6rem;
+        letter-spacing: 0.04em;
+    }
+
+    /* ── Mini scoreboard panel (metrics row) ── */
+    .panel-container {
+        background: #0d200d;
+        border: 2px solid #002D72;
+        border-radius: 10px;
+        padding: 1.1rem 1.4rem;
+        margin-bottom: 1.2rem;
+    }
+    .panel-header {
+        font-size: 0.7rem;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: #C8102E;
+        font-weight: 700;
+        margin-bottom: 0.7rem;
+        border-bottom: 1px solid #1a3a1a;
+        padding-bottom: 0.4rem;
+    }
+
+    /* ── Section headers (chalkboard style) ── */
+    .chalk-header {
+        display: inline-block;
+        font-size: 1.0rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #f0ece0;
+        background: #002D72;
+        padding: 0.3rem 0.9rem;
+        border-radius: 4px;
+        margin: 1.2rem 0 0.5rem 0;
+        box-shadow: 2px 2px 0px #C8102E;
+    }
+    .chalk-caption {
+        font-size: 0.88rem;
+        color: #8aab8a;
+        margin-bottom: 0.6rem;
+        font-style: italic;
+    }
+
+    /* ── Footer ── */
+    .footer-cap {
+        font-size: 0.75rem;
+        color: #4a6a4a;
+        text-align: center;
+        margin-top: 0.5rem;
+        letter-spacing: 0.03em;
+    }
+
+    /* ── Streamlit widget overrides ── */
+    .stMetric label { color: #8aab8a !important; font-size: 0.75rem !important; letter-spacing: 0.1em; text-transform: uppercase; }
+    .stMetric [data-testid="stMetricValue"] { color: #f0ece0 !important; font-size: 1.6rem !important; font-weight: 800; }
+    div[data-testid="stHorizontalBlock"] { gap: 0.6rem; }
+
+    /* Divider */
+    hr { border-color: #1a3a1a !important; }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-st.markdown("<div class='subtitle'>2026 MLB Season · Fernando Tatis Jr. · San Diego Padres</div>", unsafe_allow_html=True)
+# ── Title ────────────────────────────────────────────────────────────────────
+st.markdown(
+    """
+    <div class="title-block">
+        <div class="title-eyebrow">⚾ &nbsp; 2026 MLB Season &nbsp; · &nbsp; San Diego Padres &nbsp; ⚾</div>
+        <div class="title-main">Has <span>Fernando Tatis Jr.</span> Hit a Home Run?</div>
+        <div class="title-sub">#23 &nbsp;·&nbsp; Right Field &nbsp;·&nbsp; San Diego Padres</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
-with st.spinner("Fetching stats…"):
+with st.spinner("Loading stats from the dugout…"):
     splits = get_tatis_game_log()
     sc_df = get_statcast_data()
     next_game = get_next_game()
@@ -294,32 +449,59 @@ with st.spinner("Fetching stats…"):
 total_hrs = sum(int(g.get("stat", {}).get("homeRuns", 0)) for g in splits)
 
 
-def render_next_game(ng):
+def render_next_game_panel(ng):
+    """Render next game info as a mini scoreboard panel using st.columns + st.metric."""
+    st.markdown('<div class="panel-container">', unsafe_allow_html=True)
+    st.markdown('<div class="panel-header">📋 &nbsp; Next Game on the Schedule</div>', unsafe_allow_html=True)
     if not ng:
         st.caption("No upcoming games found in the next 14 days.")
+        st.markdown('</div>', unsafe_allow_html=True)
         return
-    emoji = ng["park_emoji"]
-    label = ng["park_label"]
-    pf = ng["park_factor"]
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.metric("Date", ng["date"])
+    with col2:
+        st.metric("Opponent", ng["opponent"].replace(" ", " "))
+    with col3:
+        st.metric("Venue", ng["home_away"])
+    with col4:
+        pf_display = f"{ng['park_emoji']} {ng['park_factor']}"
+        st.metric("Park Factor", pf_display, help=ng["park_label"])
     st.markdown(
-        f"**Next game:** {ng['date']} · {ng['home_away']} vs **{ng['opponent']}**  \n"
-        f"🏟️ {ng['venue']} &nbsp;·&nbsp; {emoji} {label} (park factor {pf})",
+        f'<div style="font-size:0.78rem;color:#8aab8a;margin-top:0.3rem;">'
+        f'🏟️ {ng["venue"]} &nbsp;·&nbsp; {ng["park_emoji"]} {ng["park_label"]}'
+        f'</div>',
         unsafe_allow_html=True,
     )
+    st.markdown('</div>', unsafe_allow_html=True)
 
 
 if not splits:
-    st.warning("Could not load game log from MLB Stats API. Please try again shortly.")
+    st.warning("⚠️ Could not load game log from MLB Stats API. Check back shortly — the stat line is loading.")
 
 elif total_hrs > 0:
-    st.markdown("<div class='big-yes'>YES</div>", unsafe_allow_html=True)
+    # ── Scoreboard: YES ──
     st.markdown(
-        f"<div class='hr-count'>⚾ {total_hrs} Home Run{'s' if total_hrs != 1 else ''} so far in 2026</div>",
+        f"""
+        <div class="scoreboard-wrap">
+            <div class="scoreboard">
+                <div class="scoreboard-label">Tonight's Big Question</div>
+                <div class="scoreboard-yes">YES</div>
+                <div class="scoreboard-hr-count">
+                    ⚾ {total_hrs} Home Run{'s' if total_hrs != 1 else ''} in 2026 and counting
+                </div>
+            </div>
+        </div>
+        """,
         unsafe_allow_html=True,
     )
-    render_next_game(next_game)
+
+    render_next_game_panel(next_game)
+
     st.divider()
-    st.subheader("Home Runs by Game")
+
+    st.markdown('<div class="chalk-header">📋 &nbsp; Home Runs by Game</div>', unsafe_allow_html=True)
+    st.markdown('<div class="chalk-caption">A full box-score breakdown of every Tatis dinger this season.</div>', unsafe_allow_html=True)
     hr_df = build_hr_table(splits)
     if not hr_df.empty:
         st.dataframe(hr_df, use_container_width=True, hide_index=True)
@@ -329,7 +511,8 @@ elif total_hrs > 0:
     if not sc_df.empty and "events" in sc_df.columns:
         hr_statcast = sc_df[sc_df["events"] == "home_run"].copy()
         if not hr_statcast.empty:
-            st.subheader("Statcast Details for Each HR")
+            st.markdown('<div class="chalk-header">📡 &nbsp; Statcast Details — Each Home Run</div>', unsafe_allow_html=True)
+            st.markdown('<div class="chalk-caption">Exit velocity, launch angle, and distance straight from Baseball Savant.</div>', unsafe_allow_html=True)
             cols = [c for c in ["game_date", "launch_speed", "launch_angle", "hit_distance_sc", "des"] if c in hr_statcast.columns]
             hr_detail = hr_statcast[cols].rename(
                 columns={
@@ -343,23 +526,44 @@ elif total_hrs > 0:
             st.dataframe(hr_detail, use_container_width=True, hide_index=True)
 
 else:
-    st.markdown("<div class='big-no'>NO</div>", unsafe_allow_html=True)
-    st.markdown("<div class='subtitle'>No home runs yet in 2026 — but here are the closest calls.</div>", unsafe_allow_html=True)
-    render_next_game(next_game)
+    # ── Scoreboard: NO ──
+    st.markdown(
+        """
+        <div class="scoreboard-wrap">
+            <div class="scoreboard">
+                <div class="scoreboard-label">Tonight's Big Question</div>
+                <div class="scoreboard-no">NO</div>
+                <div class="scoreboard-hr-count">
+                    ⚾ Still looking for his first dinger of 2026
+                </div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    render_next_game_panel(next_game)
+
     st.divider()
 
     near_df, friendly_df = build_near_miss_table(sc_df)
 
     if near_df.empty:
         if sc_df.empty:
-            st.warning("Statcast data unavailable right now. Check back later or visit Baseball Savant directly.")
+            st.warning("📡 Statcast data is unavailable right now. Check back later or visit Baseball Savant directly.")
         else:
-            st.info("No near-miss fly balls found yet — the season may just be getting started.")
+            st.info("🌱 No near-miss fly balls found yet — the season may just be getting started.")
     else:
-        st.subheader("Near Misses — Hard-Hit Fly Balls (95+ mph, 300+ ft, 20–45° launch angle)")
-        st.caption("Balls that left the bat with serious power but didn't leave the yard.")
+        st.markdown('<div class="chalk-header">🎯 &nbsp; Near Misses — Box Score</div>', unsafe_allow_html=True)
+        st.markdown(
+            '<div class="chalk-caption">'
+            'Hard-hit fly balls at 95+ mph exit velo, 300+ ft, 20–45° launch angle. '
+            'Balls that had home run energy — just not home run luck. '
+            'Highlighted rows would have left the yard somewhere.'
+            '</div>',
+            unsafe_allow_html=True,
+        )
 
-        # Highlight rows that would have been HRs somewhere
         def highlight_woulda(row):
             if row.get("Would've Been HR"):
                 return ["background-color: #fff3cd"] * len(row)
@@ -372,15 +576,25 @@ else:
 
         if not friendly_df.empty:
             st.divider()
-            st.subheader("🏟️ Where Those Balls Would've Been Home Runs")
-            st.caption("Each ball compared against all 30 MLB stadiums.")
+            st.markdown('<div class="chalk-header">🏟️ &nbsp; Where Those Balls Go Yard</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="chalk-caption">'
+                'Each near-miss checked against all 30 MLB stadiums. '
+                'Some of these would be no-doubters in Coors Field.'
+                '</div>',
+                unsafe_allow_html=True,
+            )
             st.dataframe(friendly_df, use_container_width=True, hide_index=True)
         else:
             st.info("None of the near-misses would have been HRs even in the most hitter-friendly parks.")
 
 st.divider()
 last_checked = date.today().strftime("%Y-%m-%d")
-st.caption(
-    f"Data: MLB Stats API (refreshes every 5 min) + Baseball Savant/Statcast (refreshes every 30 min, "
-    f"typically 2–4 hrs behind live games) · Last checked: {last_checked}"
+st.markdown(
+    f'<div class="footer-cap">'
+    f'Data: MLB Stats API (refreshes every 5 min) &nbsp;·&nbsp; '
+    f'Baseball Savant / Statcast (refreshes every 30 min, typically 2–4 hrs behind live games) &nbsp;·&nbsp; '
+    f'Last checked: {last_checked}'
+    f'</div>',
+    unsafe_allow_html=True,
 )
