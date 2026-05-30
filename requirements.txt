@@ -1,4 +1,5 @@
 streamlit==1.56.0
+streamlit-autorefresh==1.0.1
 requests==2.33.1
 pandas==3.0.2
 pybaseball==2.2.7

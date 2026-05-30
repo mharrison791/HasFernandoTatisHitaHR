@@ -2,26 +2,30 @@ import streamlit as st
 import requests
 import pandas as pd
 from pybaseball import statcast_batter
-from datetime import date
+from datetime import date, timedelta
+from streamlit_autorefresh import st_autorefresh
 
 TATIS_ID = 665487
 SEASON = 2026
 SEASON_START = "2026-03-01"
-TODAY = date.today().strftime("%Y-%m-%d")
+PADRES_TEAM_ID = 135
 
 # Team abbreviation → (park name, min HR distance in ft)
+# Includes common API alternates: CWS (White Sox), TBR (Rays), KCR (Royals)
 TEAM_PARK = {
     "ARI": ("Chase Field", 376),
     "ATL": ("Truist Park", 380),
     "BAL": ("Oriole Park at Camden Yards", 375),
     "BOS": ("Fenway Park", 310),
     "CHW": ("Guaranteed Rate Field", 375),
+    "CWS": ("Guaranteed Rate Field", 375),
     "CIN": ("Great American Ball Park", 370),
     "CLE": ("Progressive Field", 370),
     "COL": ("Coors Field", 375),
     "DET": ("Comerica Park", 395),
     "HOU": ("Minute Maid Park", 375),
     "KC":  ("Kauffman Stadium", 410),
+    "KCR": ("Kauffman Stadium", 410),
     "LAA": ("Angel Stadium", 396),
     "LAD": ("Dodger Stadium", 395),
     "MIA": ("loanDepot park", 407),
@@ -37,25 +41,22 @@ TEAM_PARK = {
     "SF":  ("Oracle Park", 399),
     "STL": ("Busch Stadium", 400),
     "TB":  ("Tropicana Field", 404),
+    "TBR": ("Tropicana Field", 404),
     "TEX": ("Globe Life Field", 407),
     "TOR": ("Rogers Centre", 400),
     "WSH": ("Nationals Park", 402),
     "CHC": ("Wrigley Field", 400),
 }
 
-PARK_MIN_DISTANCES = {park: dist for park, dist in TEAM_PARK.values()}
-FRIENDLY_PARKS = [park for park, dist in TEAM_PARK.values() if dist <= 380]
-
-PADRES_TEAM_ID = 135
-
 # Park factors (multi-year composite, runs, 100 = neutral; >105 hitter-friendly, <95 pitcher-friendly)
-# Source: FanGraphs / Baseball Reference park factors
+# Includes API alternate abbreviations
 PARK_FACTORS = {
     "COL": (147, "Extreme Hitter's Park"),
     "BOS": (110, "Hitter-Friendly"),
     "CIN": (108, "Hitter-Friendly"),
     "TEX": (107, "Hitter-Friendly"),
     "CHW": (106, "Hitter-Friendly"),
+    "CWS": (106, "Hitter-Friendly"),
     "ARI": (105, "Hitter-Friendly"),
     "MIL": (104, "Slight Hitter-Friendly"),
     "BAL": (103, "Slight Hitter-Friendly"),
@@ -73,9 +74,11 @@ PARK_FACTORS = {
     "CHC": (97,  "Slight Pitcher-Friendly"),
     "CLE": (97,  "Slight Pitcher-Friendly"),
     "KC":  (97,  "Slight Pitcher-Friendly"),
+    "KCR": (97,  "Slight Pitcher-Friendly"),
     "LAD": (96,  "Pitcher-Friendly"),
     "NYM": (96,  "Pitcher-Friendly"),
     "TB":  (96,  "Pitcher-Friendly"),
+    "TBR": (96,  "Pitcher-Friendly"),
     "OAK": (95,  "Pitcher-Friendly"),
     "SEA": (94,  "Pitcher-Friendly"),
     "SF":  (93,  "Pitcher-Friendly"),
@@ -93,61 +96,70 @@ FACTOR_EMOJI = {
 }
 
 
-@st.cache_data(ttl=1800)
-def get_next_game():
-    from datetime import timedelta
-    end = (date.today() + timedelta(days=14)).strftime("%Y-%m-%d")
-    url = (
-        f"https://statsapi.mlb.com/api/v1/schedule"
-        f"?sportId=1&teamId={PADRES_TEAM_ID}&startDate={TODAY}&endDate={end}"
-        f"&gameType=R&hydrate=venue,team"
-    )
-    r = requests.get(url, timeout=10)
-    r.raise_for_status()
-    for d in r.json().get("dates", []):
-        for g in d.get("games", []):
-            away_id = g["teams"]["away"]["team"].get("abbreviation", "")
-            home_id = g["teams"]["home"]["team"].get("abbreviation", "")
-            is_home = g["teams"]["home"]["team"]["id"] == PADRES_TEAM_ID
-            opponent_abbr = away_id if is_home else home_id
-            opponent_name = (
-                g["teams"]["away"]["team"]["name"] if is_home
-                else g["teams"]["home"]["team"]["name"]
-            )
-            venue = g.get("venue", {}).get("name", "Unknown")
-            home_abbr = home_id  # park factor keyed by home team
-            pf, pf_label = PARK_FACTORS.get(home_abbr, (100, "Neutral"))
-            return {
-                "date": d["date"],
-                "opponent": opponent_name,
-                "venue": venue,
-                "home_away": "Home" if is_home else "Away",
-                "park_factor": pf,
-                "park_label": pf_label,
-                "park_emoji": FACTOR_EMOJI.get(pf_label, "⚪"),
-            }
-    return None
-
-
-@st.cache_data(ttl=1800)
+@st.cache_data(ttl=300)   # 5 min — gates the YES/NO answer, needs to be fresh
 def get_tatis_game_log():
-    url = (
-        f"https://statsapi.mlb.com/api/v1/people/{TATIS_ID}/stats"
-        f"?stats=gameLog&group=hitting&season={SEASON}&gameType=R"
-    )
-    r = requests.get(url, timeout=10)
-    r.raise_for_status()
-    splits = r.json().get("stats", [{}])[0].get("splits", [])
-    return splits
+    try:
+        url = (
+            f"https://statsapi.mlb.com/api/v1/people/{TATIS_ID}/stats"
+            f"?stats=gameLog&group=hitting&season={SEASON}&gameType=R"
+        )
+        r = requests.get(url, timeout=10)
+        r.raise_for_status()
+        return r.json().get("stats", [{}])[0].get("splits", [])
+    except Exception:
+        return []
 
 
-@st.cache_data(ttl=1800)
+@st.cache_data(ttl=1800)  # 30 min — Statcast lags several hours anyway
 def get_statcast_data():
     try:
-        df = statcast_batter(SEASON_START, TODAY, player_id=TATIS_ID)
+        today = date.today().strftime("%Y-%m-%d")
+        df = statcast_batter(SEASON_START, today, player_id=TATIS_ID)
         return df
     except Exception:
         return pd.DataFrame()
+
+
+@st.cache_data(ttl=300)   # 5 min — so "next game" stays current through the day
+def get_next_game():
+    try:
+        today = date.today().strftime("%Y-%m-%d")
+        end = (date.today() + timedelta(days=14)).strftime("%Y-%m-%d")
+        url = (
+            f"https://statsapi.mlb.com/api/v1/schedule"
+            f"?sportId=1&teamId={PADRES_TEAM_ID}&startDate={today}&endDate={end}"
+            f"&gameType=R&hydrate=venue,team"
+        )
+        r = requests.get(url, timeout=10)
+        r.raise_for_status()
+        for d in r.json().get("dates", []):
+            for g in d.get("games", []):
+                # Skip games that are already live or finished
+                status = g.get("status", {}).get("abstractGameState", "")
+                if status in ("Live", "Final"):
+                    continue
+                away_id = g["teams"]["away"]["team"].get("abbreviation", "")
+                home_id = g["teams"]["home"]["team"].get("abbreviation", "")
+                is_home = g["teams"]["home"]["team"]["id"] == PADRES_TEAM_ID
+                opponent_name = (
+                    g["teams"]["away"]["team"]["name"] if is_home
+                    else g["teams"]["home"]["team"]["name"]
+                )
+                venue = g.get("venue", {}).get("name", "Unknown")
+                home_abbr = home_id
+                pf, pf_label = PARK_FACTORS.get(home_abbr, (100, "Neutral"))
+                return {
+                    "date": d["date"],
+                    "opponent": opponent_name,
+                    "venue": venue,
+                    "home_away": "Home" if is_home else "Away",
+                    "park_factor": pf,
+                    "park_label": pf_label,
+                    "park_emoji": FACTOR_EMOJI.get(pf_label, "⚪"),
+                }
+        return None
+    except Exception:
+        return None
 
 
 def build_hr_table(splits):
@@ -224,11 +236,18 @@ def build_near_miss_table(sc: pd.DataFrame):
     near = near.sort_values("Distance (ft)", ascending=False).reset_index(drop=True)
 
     # One row per hit: count how many of 30 stadiums it would've been a HR in
-    all_parks = list(TEAM_PARK.values())  # list of (park_name, min_dist)
+    all_parks = list(TEAM_PARK.values())
+    seen = set()
+    unique_parks = []
+    for item in all_parks:
+        if item not in seen:
+            seen.add(item)
+            unique_parks.append(item)
+
     friendly_rows = []
     for _, row in outs.iterrows():
         dist = int(row["hit_distance_sc"])
-        hr_parks = [name for name, min_d in all_parks if dist >= min_d]
+        hr_parks = [name for name, min_d in unique_parks if dist >= min_d]
         if hr_parks:
             friendly_rows.append(
                 {
@@ -249,6 +268,9 @@ def build_near_miss_table(sc: pd.DataFrame):
 # ── UI ────────────────────────────────────────────────────────────────────────
 
 st.set_page_config(page_title="Has Fernando Tatis Jr. Hit a HR?", page_icon="⚾", layout="wide")
+
+# Auto-refresh every 5 minutes so open tabs pick up new data after games
+st_autorefresh(interval=5 * 60 * 1000, limit=None, key="poll")
 
 st.markdown(
     """
@@ -286,7 +308,10 @@ def render_next_game(ng):
     )
 
 
-if total_hrs > 0:
+if not splits:
+    st.warning("Could not load game log from MLB Stats API. Please try again shortly.")
+
+elif total_hrs > 0:
     st.markdown("<div class='big-yes'>YES</div>", unsafe_allow_html=True)
     st.markdown(
         f"<div class='hr-count'>⚾ {total_hrs} Home Run{'s' if total_hrs != 1 else ''} so far in 2026</div>",
@@ -348,12 +373,14 @@ else:
         if not friendly_df.empty:
             st.divider()
             st.subheader("🏟️ Where Those Balls Would've Been Home Runs")
-            st.caption(
-                "Parks with shorter dimensions (≤380 ft minimum) where Tatis's near-misses would have cleared the fence."
-            )
+            st.caption("Each ball compared against all 30 MLB stadiums.")
             st.dataframe(friendly_df, use_container_width=True, hide_index=True)
         else:
             st.info("None of the near-misses would have been HRs even in the most hitter-friendly parks.")
 
 st.divider()
-st.caption(f"Data: MLB Stats API + Baseball Savant (Statcast) · Refreshes every 30 min · Last checked: {TODAY}")
+last_checked = date.today().strftime("%Y-%m-%d")
+st.caption(
+    f"Data: MLB Stats API (refreshes every 5 min) + Baseball Savant/Statcast (refreshes every 30 min, "
+    f"typically 2–4 hrs behind live games) · Last checked: {last_checked}"
+)
